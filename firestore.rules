@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields: uid, email, displayName, photoURL, role, createdAt
+    //
+    // Collection: courses
+    // Fields: title, description, tutorId, studentCount, avgGrade, progress, imageUrl, category
+    //
+    // Collection: submissions
+    // Fields: studentId, studentName, courseId, assignmentTitle, code, status, grade, feedback, submittedAt
+    //
+    // Collection: helpRequests
+    // Fields: studentId, studentName, message, status, priority, createdAt
+    //
+    // Collection: chats/{userId}/messages
+    // Fields: senderId, text, role, createdAt
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "qwabembongeni623@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isTutor() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'tutor';
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt']) &&
+             data.uid is string && data.email is string && isValidEmail(data.email) &&
+             data.role in ['admin', 'tutor', 'student'];
+    }
+
+    function isValidCourse(data) {
+      return hasOnlyAllowedFields(['title', 'description', 'tutorId', 'studentCount', 'avgGrade', 'progress', 'imageUrl', 'category']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             data.tutorId is string;
+    }
+
+    function isValidSubmission(data) {
+      return hasOnlyAllowedFields(['studentId', 'studentName', 'courseId', 'assignmentTitle', 'code', 'status', 'grade', 'feedback', 'submittedAt']) &&
+             data.studentId is string && data.courseId is string && data.code is string &&
+             data.status in ['pending', 'graded'];
+    }
+
+    function isValidHelpRequest(data) {
+      return hasOnlyAllowedFields(['studentId', 'studentName', 'message', 'status', 'priority', 'createdAt']) &&
+             data.studentId is string && data.message is string && data.message.size() < 2000 &&
+             data.status in ['open', 'closed'] && data.priority in ['low', 'medium', 'high', 'urgent'];
+    }
+
+    function isValidChatMessage(data) {
+      return hasOnlyAllowedFields(['senderId', 'text', 'role', 'createdAt']) &&
+             data.senderId is string && data.text is string && data.text.size() < 5000 &&
+             data.role in ['user', 'model'];
+    }
+
+    function isValidExam(data) {
+      return hasOnlyAllowedFields(['id', 'title', 'questionPaper', 'memo', 'tutorId', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.questionPaper is string && data.memo is string &&
+             data.tutorId is string;
+    }
+
+    function isValidStudentSubmission(data) {
+      return hasOnlyAllowedFields(['id', 'examId', 'studentId', 'studentName', 'studentWork', 'grade', 'feedback', 'status', 'submittedAt']) &&
+             data.examId is string && data.studentId is string && data.studentWork is string &&
+             data.status in ['pending', 'graded'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (isOwner(userId) || isAdmin() || isTutor()) && isValidUser(request.resource.data) && (request.resource.data.role == 'student' || isAdmin());
+      allow update: if isAuthenticated() && (isOwner(userId) || isAdmin() || isTutor()) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /courses/{courseId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() || isTutor() && isValidCourse(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.studentId) || isAdmin() || isTutor());
+      allow create: if isAuthenticated() && (isOwner(request.resource.data.studentId) || isAdmin() || isTutor()) && isValidSubmission(request.resource.data);
+      allow update: if isAuthenticated() && (isAdmin() || isTutor()) && isValidSubmission(request.resource.data);
+    }
+
+    match /helpRequests/{requestId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.studentId) || isAdmin() || isTutor());
+      allow create: if isAuthenticated() && (isOwner(request.resource.data.studentId) || isAdmin() || isTutor()) && isValidHelpRequest(request.resource.data);
+      allow update: if isAuthenticated() && (isAdmin() || isTutor() || isOwner(resource.data.studentId)) && isValidHelpRequest(request.resource.data);
+    }
+
+    match /chats/{userId}/messages/{messageId} {
+      allow read: if isOwner(userId) || isAdmin() || isTutor();
+      allow create: if (isOwner(userId) || isAdmin() || isTutor()) && isValidChatMessage(request.resource.data);
+    }
+
+    match /exams/{examId} {
+      allow read: if isAuthenticated();
+      allow create, update: if (isAdmin() || isTutor()) && isValidExam(request.resource.data);
+      allow delete: if isAdmin() || isTutor();
+    }
+
+    match /studentSubmissions/{submissionId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.studentId) || isAdmin() || isTutor());
+      allow create: if isAuthenticated() && (isAdmin() || isTutor() || isOwner(request.resource.data.studentId)) && isValidStudentSubmission(request.resource.data);
+      allow update: if isAuthenticated() && (isAdmin() || isTutor()) && isValidStudentSubmission(request.resource.data);
+      allow delete: if isAdmin() || isTutor();
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}

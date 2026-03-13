@@ -1,0 +1,9 @@
+{
+  "name": "Strict AI Grader",
+  "description": "A specialized tool for tutors to upload question papers, memos, and student work for strict AI-powered grading and result exporting.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
