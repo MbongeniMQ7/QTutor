@@ -27,7 +27,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 
 function DashboardContent() {
-  const { user, profile, loading, signIn } = useAuth();
+  const { user, profile, loading, signIn, signInError } = useAuth();
   const [stats, setStats] = useState({
     students: 0,
     exams: 0,
@@ -105,6 +105,11 @@ function DashboardContent() {
             <span>Sign in with Google</span>
             <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
           </button>
+          {signInError && (
+            <p className="text-sm text-red-500 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-4 py-3">
+              {signInError}
+            </p>
+          )}
         </motion.div>
       </div>
     );

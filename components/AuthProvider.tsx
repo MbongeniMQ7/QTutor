@@ -9,6 +9,7 @@ interface AuthContextType {
   user: User | null;
   profile: any | null;
   loading: boolean;
+  signInError: string | null;
   signIn: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -19,6 +20,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signInError, setSignInError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -51,10 +53,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = async () => {
+    setSignInError(null);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Sign in error:', error);
+      if (error?.code === 'auth/unauthorized-domain') {
+        setSignInError('This domain is not authorized for sign-in. Please add it to your Firebase project\'s authorized domains.');
+      } else {
+        setSignInError(error?.message || 'Sign-in failed. Please try again.');
+      }
     }
   };
 
@@ -67,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, logout }}>
+    <AuthContext.Provider value={{ user, profile, loading, signInError, signIn, logout }}>
       {children}
     </AuthContext.Provider>
   );

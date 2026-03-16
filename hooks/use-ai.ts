@@ -44,14 +44,9 @@ export function useAI() {
       const ai = getAI();
       const response = await ai.models.generateContent({
         model: 'gemini-3.1-flash-image-preview',
-        contents: {
-          parts: [{ text: prompt }],
-        },
+        contents: prompt,
         config: {
-          imageConfig: {
-            aspectRatio: "1:1",
-            imageSize: "1K"
-          },
+          responseModalities: [Modality.TEXT, Modality.IMAGE],
         },
       });
 

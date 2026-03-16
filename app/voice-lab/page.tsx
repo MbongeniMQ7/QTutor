@@ -101,7 +101,12 @@ function VoiceLabContent() {
           pcmData[i] = Math.max(-1, Math.min(1, inputData[i])) * 0x7FFF;
         }
         
-        const base64Data = btoa(String.fromCharCode(...new Uint8Array(pcmData.buffer)));
+        const bytes = new Uint8Array(pcmData.buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const base64Data = btoa(binary);
         
         if (sessionRef.current) {
           sessionRef.current.sendRealtimeInput({
